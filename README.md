@@ -23,7 +23,7 @@ Vídeo na TV, o mouse longe e você confortável no sofá? Pegue o controle. O *
 | | Recurso | O que faz |
 |:---:|---|---|
 | <img src="assets/icones/controle.png" width="44" alt=""> | **Controle compatível** | Xbox (XInput), PlayStation e genéricos |
-| <img src="assets/icones/mouse.png" width="44" alt=""> | **Mouse completo** | Mover, clicar, clique direito e arrastar, com ajuste de velocidade e gatilhos L2 / R2 |
+| <img src="assets/icones/mouse.png" width="44" alt=""> | **Mouse completo** | Mover, clicar, clique direito, arrastar e rolar a página (analógico direito), com ajuste de velocidade e gatilhos L2 / R2 |
 | <img src="assets/icones/teclado.png" width="44" alt=""> | **Liga em um toque** | `Ctrl + Alt + F9` ou `START + SELECT` |
 | <img src="assets/icones/pausa.png" width="44" alt=""> | **Pausa em jogos** | Desliga sozinho quando detecta um jogo |
 | <img src="assets/icones/idiomas.png" width="44" alt=""> | **9 idiomas** | Português, English, Español, Français, Italiano, Deutsch, Русский, 中文, 日本語 |
@@ -45,6 +45,7 @@ Na primeira execução, se não houver um Python compatível, o programa baixa o
 |---|---|
 | Mover o cursor | Analógico esquerdo |
 | Movimento fino | Direcional (setas) |
+| Rolar a página (cima, baixo, esquerda, direita) | Analógico direito |
 | Clique esquerdo | L1 / LB (pode trocar) |
 | Clique direito | R1 / RB (pode trocar) |
 | Ligar / desligar | START + SELECT (fixo) ou Ctrl + Alt + F9 |

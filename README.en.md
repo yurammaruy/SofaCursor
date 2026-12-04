@@ -13,7 +13,7 @@
 **SofaCursor** is a free, single-file gamepad-to-mouse tool for Windows 10 and 11. Great for a PC connected to the TV.
 
 - Works with Xbox (XInput), PlayStation and generic controllers
-- Move, click, right-click and drag; adjustable speed, dead zone and L2 / R2 triggers
+- Move, click, right-click, drag and scroll pages (right stick: up, down, left, right); adjustable speed, dead zone and L2 / R2 triggers
 - Turns itself off when it detects a game
 - Toggle with `Ctrl + Alt + F9` or `START + SELECT`
 - 9 languages, light, dark and high-contrast themes

@@ -1,9 +1,9 @@
 @echo off
-rem SofaCursor 1.0.0 - (c) 2026 yurammaruy - https://github.com/yurammaruy/SofaCursor
+rem SofaCursor 1.1.0 - (c) 2026 yurammaruy - https://github.com/yurammaruy/SofaCursor
 rem Arquivo protegido: qualquer alteracao no programa impede a execucao.
 setlocal EnableExtensions DisableDelayedExpansion
 title SofaCursor
-set "SELO=89A7CC6BEBAEDFAFCFCE4F9BC472AC4663443E952F6223D831C09AB5F27083F0"
+set "SELO=3916F04174F8D236913B85C522C3743480F542B7687AA862E77581012262D10E"
 
 set "PASTA=%LOCALAPPDATA%\SofaCursor"
 set "SCRIPT=%PASTA%\controle_mouse.py"
@@ -90,6 +90,7 @@ exit /b 1
   "som": true,
   "travar_clique": false,
   "limiar_gatilho": 12,
+  "rolagem": 8,
   "aparencia": "claro",
   "pausar_em_jogos": true,
   "idioma": "pt"
@@ -118,6 +119,10 @@ exit /b 1
   "limiar_gatilho": [
    5,
    90
+  ],
+  "rolagem": [
+   1,
+   30
   ]
  },
  "perfis": {
@@ -578,6 +583,26 @@ exit /b 1
    "方向键速度 (%)",
    "十字キー速度 (%)"
   ],
+  "Velocidade da rolagem": [
+   "Scroll speed",
+   "Velocidad de desplazamiento",
+   "Vitesse de défilement",
+   "Velocità di scorrimento",
+   "Scroll-Tempo",
+   "Скорость прокрутки",
+   "滚动速度",
+   "スクロール速度"
+  ],
+  "Analógico direito: rolar a página": [
+   "Right stick: scroll the page",
+   "Stick derecho: desplazar la página",
+   "Stick droit : faire défiler la page",
+   "Levetta destra: scorri la pagina",
+   "Rechter Stick: Seite scrollen",
+   "Правый стик: прокрутка страницы",
+   "右摇杆：滚动页面",
+   "右スティック：ページをスクロール"
+  ],
   "Sensibilidade de L2 / R2 (%)": [
    "L2 / R2 threshold (%)",
    "Sensibilidad de L2 / R2 (%)",
@@ -932,7 +957,7 @@ exit /b 1
 }
 #PYTHON#
 # -*- coding: utf-8 -*-
-"""SofaCursor 1.0.0 - (c) 2026 yurammaruy - https://github.com/yurammaruy
+"""SofaCursor 1.1.0 - (c) 2026 yurammaruy - https://github.com/yurammaruy
 Uso livre sem alteracoes; veja o arquivo LICENSE.
 
 Camadas: nucleo (regras) <- sistema (Windows) <- interface (Tk)."""
@@ -954,10 +979,12 @@ import tkinter as tk
 
 # ---------------------------------------------------------------- NUCLEO
 
-Leitura = collections.namedtuple("Leitura", "tipo nome x y dx dy botoes")
+Leitura = collections.namedtuple("Leitura", "tipo nome x y dx dy botoes rx ry", defaults=(0.0, 0.0))
+ROLAGEM_VERTICAL, ROLAGEM_HORIZONTAL = 0x0800, 0x1000  # roda do mouse (1 "clique" = 120)
+PASSO_ROLAGEM = 120
 ACOES = (("esquerdo", "Clique esquerdo", 1), ("direito", "Clique direito", 1))
 log = logging.getLogger("controle")
-VERSAO, NOME = "1.0.0", "SofaCursor"
+VERSAO, NOME = "1.1.0", "SofaCursor"
 
 
 def traduzir(padrao, idioma, texto):
@@ -1088,6 +1115,7 @@ class Motor:
         self.antes = frozenset()
         self.esperar_soltar = False
         self.resto = [0.0, 0.0]
+        self.resto_rolagem = [0.0, 0.0]
 
     def alternar(self):
         """Liga ou desliga o modo mouse."""
@@ -1101,6 +1129,7 @@ class Motor:
         """Solta qualquer botao do mouse que o programa esteja segurando."""
         for lado in self.pressionado:
             self._botao(lado, False)
+        self.resto_rolagem = [0.0, 0.0]
 
     def capturar(self, tipo, acao):
         """Inicia o remapeamento de uma acao."""
@@ -1133,6 +1162,7 @@ class Motor:
         if not self.ativo:
             return
         self._mover(leitura, dt)
+        self._rolar(leitura, dt)
         self._clicar(perfil, leitura.botoes, novos)
 
     def _tick_captura(self, leitura):
@@ -1172,17 +1202,20 @@ class Motor:
             self.pressionado[lado] = abaixo
             self.mouse.botao(lado, abaixo)
 
-    def velocidade(self, leitura):
-        """Vetor de movimento em pixels por segundo."""
+    def _analogico(self, x, y):
+        """Aplica zona morta e curva a um analogico; devolve (x, y) de -1 a 1."""
         op = self.ajustes.dados["opcoes"]
-        x, y = leitura.x, leitura.y
         forca = (x * x + y * y) ** 0.5
         zona = op["zona_morta"] / 100
         if forca <= zona:
-            x = y = 0.0
-        else:
-            fator = min(1.0, (forca - zona) / (1 - zona)) ** op["curva"] / forca
-            x, y = x * fator, y * fator
+            return 0.0, 0.0
+        fator = min(1.0, (forca - zona) / (1 - zona)) ** op["curva"] / forca
+        return x * fator, y * fator
+
+    def velocidade(self, leitura):
+        """Vetor de movimento em pixels por segundo."""
+        op = self.ajustes.dados["opcoes"]
+        x, y = self._analogico(leitura.x, leitura.y)
         if leitura.dx or leitura.dy:
             x, y = leitura.dx * op["fator_setas"] / 100, leitura.dy * op["fator_setas"] / 100
         return x * op["velocidade"], y * op["velocidade"]
@@ -1199,6 +1232,27 @@ class Motor:
         self.resto[1] -= py
         if px or py:
             self.mouse.mover(px, py)
+
+    def velocidade_rolagem(self, leitura):
+        """Vetor de rolagem em unidades da roda por segundo: (horizontal, vertical).
+
+        Analogico direito: cima rola para cima, direita rola para a direita."""
+        x, y = self._analogico(leitura.rx, leitura.ry)
+        por_segundo = self.ajustes.dados["opcoes"]["rolagem"] * PASSO_ROLAGEM
+        return x * por_segundo, -y * por_segundo
+
+    def _rolar(self, leitura, dt):
+        vh, vv = self.velocidade_rolagem(leitura)
+        if not vh and not vv:
+            self.resto_rolagem = [0.0, 0.0]
+            return
+        self.resto_rolagem[0] += vh * dt
+        self.resto_rolagem[1] += vv * dt
+        for i, eixo in enumerate((ROLAGEM_HORIZONTAL, ROLAGEM_VERTICAL)):
+            passos = int(self.resto_rolagem[i])
+            if passos:
+                self.resto_rolagem[i] -= passos
+                self.mouse.rolar(eixo, passos)
 
 
 # ---------------------------------------------------------------- SISTEMA (Windows)
@@ -1253,6 +1307,10 @@ class MouseWindows:
         """Pressiona ou solta um botao do mouse."""
         ctypes.windll.user32.mouse_event(self.CODIGOS[lado, abaixo], 0, 0, 0, 0)
 
+    def rolar(self, eixo, passos):
+        """Gira a roda do mouse: positivo = para cima (vertical) ou direita (horizontal)."""
+        ctypes.windll.user32.mouse_event(eixo, 0, 0, passos, 0)
+
 
 class ControleWindows:
     """Le o primeiro controle: XInput e, se nao houver, winmm. Uma unica thread."""
@@ -1269,13 +1327,14 @@ class ControleWindows:
                 pass
         self.estado, self.joy = _XState(), _JoyInfo()
         self.atual, self.proxima_busca = None, 0.0
+        self.direito_ok = True
 
     def ler(self):
         """Devolve uma Leitura ou None. Procura controles no maximo 1x por segundo."""
         if self.atual:
             leitura = self.atual[0](self.atual[1])
             if leitura:
-                return leitura
+                return leitura if self.direito_ok else leitura._replace(rx=0.0, ry=0.0)
             self.atual = None
         if time.monotonic() < self.proxima_busca:
             return None
@@ -1289,7 +1348,10 @@ class ControleWindows:
             leitura = funcao(indice)
             if leitura:
                 self.atual = (funcao, indice)
-                return leitura
+                # controle generico: se o "analogico direito" ja chega fora do centro, o eixo e
+                # outra coisa (um gatilho, por exemplo); nesse caso a rolagem fica desligada
+                self.direito_ok = abs(leitura.rx) < 0.5 and abs(leitura.ry) < 0.5
+                return leitura if self.direito_ok else leitura._replace(rx=0.0, ry=0.0)
         return None
 
     def _ler_x(self, i):
@@ -1299,7 +1361,8 @@ class ControleWindows:
         return Leitura("xinput", "Xbox / XInput", max(-1.0, p.lx / 32767), max(-1.0, -p.ly / 32767),
                        bool(b & 8) - bool(b & 4), bool(b & 2) - bool(b & 1),
                        frozenset(n for mascara, n in _MAPA_X if b & mascara)
-                       | gatilhos(p.lt, p.rt, self.limiar()))
+                       | gatilhos(p.lt, p.rt, self.limiar()),
+                       max(-1.0, p.rx / 32767), max(-1.0, -p.ry / 32767))
 
     def _ler_joy(self, i):
         j = self.joy
@@ -1309,7 +1372,8 @@ class ControleWindows:
         dx, dy = direcao_pov(j.pov)
         return Leitura("generico", "PlayStation / genérico", (j.x - 32767) / 32768,
                        (j.y - 32767) / 32768, dx, dy,
-                       frozenset(n + 1 for n in range(32) if j.botoes >> n & 1))
+                       frozenset(n + 1 for n in range(32) if j.botoes >> n & 1),
+                       (j.z - 32767) / 32768, (j.r - 32767) / 32768)
 
 
 class AtalhoTeclado:
@@ -1648,6 +1712,7 @@ DESLIZANTES = (("velocidade", "Velocidade do cursor", 50),
                ("zona_morta", "Zona morta do analógico (%)", 1),
                ("curva", "Precisão no centro", 0.1),
                ("fator_setas", "Velocidade das setas (%)", 5),
+               ("rolagem", "Velocidade da rolagem", 1),
                ("limiar_gatilho", "Sensibilidade de L2 / R2 (%)", 1))
 TEMAS = (("claro", "Claro"), ("escuro", "Escuro"), ("alto_contraste", "Contraste"))
 
@@ -1922,7 +1987,8 @@ class Janela:
 
     def _pagina_ajuda(self):
         blocos = (
-            ("No controle", ("Analógico esquerdo ou setas: mover", "L1: clique esquerdo   R1: clique direito",
+            ("No controle", ("Analógico esquerdo ou setas: mover", "Analógico direito: rolar a página",
+                             "L1: clique esquerdo   R1: clique direito",
                              "START + SELECT juntos: ligar e desligar")),
             ("No teclado", ("{}: ligar e desligar (ou START + SELECT no controle)",
                             "Esc: voltar   Ctrl+0: tamanho 100%")),
