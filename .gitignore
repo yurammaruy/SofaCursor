@@ -1,0 +1,6 @@
+# arquivos gerados pelo programa e pelo Windows
+config.json
+*.bak
+*.log
+Thumbs.db
+desktop.ini

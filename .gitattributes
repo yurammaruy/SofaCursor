@@ -1,2 +1,3 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# preserva os bytes do programa (quebras de linha do Windows)
+*.cmd -text
+*.png binary
